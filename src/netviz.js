@@ -3,6 +3,7 @@
   const BR = (g.BR = g.BR || {});
   const AI = BR.AI;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const UI = (BR.FONT && BR.FONT.ui) || '"Segoe UI", system-ui, sans-serif';
 
   const POS = "76,195,255", NEG = "255,107,107";
 
@@ -33,7 +34,7 @@
     draw(genome, trace, label) {
       const ctx = this.ctx, { NIN, H1, H2, OFF } = AI;
       ctx.clearRect(0, 0, this.w, this.h);
-      ctx.font = "11px 'Segoe UI', sans-serif";
+      ctx.font = `500 11px ${UI}`;
       ctx.fillStyle = "#9db3a6";
       ctx.textAlign = "center";
       ctx.fillText(`Entrada (${NIN})`, 34, 14);
@@ -99,14 +100,14 @@
       node(this.out[0], trace ? clamp(trace.out / 6, -1, 1) : 0, 12);
       if (trace) {
         ctx.fillStyle = "#fff";
-        ctx.font = "bold 10px 'Segoe UI', sans-serif";
+        ctx.font = `700 10px ${UI}`;
         ctx.textAlign = "center";
         ctx.fillText(trace.out.toFixed(1), this.out[0].x, this.out[0].y + 3.5);
       }
       ctx.fillStyle = "#9db3a6";
-      ctx.font = "10px 'Segoe UI', sans-serif";
+      ctx.font = `10px ${UI}`;
       ctx.textAlign = "left";
-      ctx.fillText("┈ azul: peso +  ·  vermelho: peso −  ·  verde: features da jogada", 8, this.h - 1);
+      ctx.fillText("Azul: peso positivo. Vermelho: peso negativo. Verde: dados da jogada.", 8, this.h - 4);
     }
   }
 
@@ -124,7 +125,7 @@
       ctx.fillStyle = "rgba(0,0,0,.22)";
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = "#cfe3d7";
-      ctx.font = "bold 11px 'Segoe UI', sans-serif";
+      ctx.font = `700 11px ${UI}`;
       ctx.textAlign = "left";
       ctx.fillText(title, x + 6, y + 13);
       // legenda
@@ -139,7 +140,7 @@
       ctx.strokeStyle = "rgba(255,255,255,.12)";
       ctx.lineWidth = 1;
       ctx.fillStyle = "#8aa396";
-      ctx.font = "10px 'Segoe UI', sans-serif";
+      ctx.font = `10px ${UI}`;
       ctx.textAlign = "right";
       for (let i = 0; i <= 4; i++) {
         const v = yMin + ((yMax - yMin) * i) / 4;
@@ -170,7 +171,7 @@
       if (series[0] && series[0].data.length < 2) {
         ctx.fillStyle = "#8aa396";
         ctx.textAlign = "center";
-        ctx.fillText("aguardando gerações…", px + pw / 2, py + ph / 2);
+        ctx.fillText("Aguardando as primeiras gerações…", px + pw / 2, py + ph / 2);
       }
     }
     draw(history) {
@@ -186,7 +187,7 @@
       const lo = all.length ? Math.floor(Math.min(...all) * 2) / 2 : 0;
       const hi = all.length ? Math.ceil(Math.max(...all) * 2) / 2 : 2;
       this.chart({ x: 0, y: 0, w: this.w, h: 146 }, "Fitness da população", [
-        { label: "melhor", color: "#ffd33d", data: best },
+        { label: "melhor", color: "#e0b04a", data: best },
         { label: "média", color: "#6fb7ff", data: avg },
       ], lo, Math.max(hi, lo + 1), (v) => v.toFixed(1));
       this.chart({ x: 0, y: 154, w: this.w, h: 146 }, "Campeão vs adversários fixos (média móvel)", [
@@ -217,7 +218,7 @@
         if (i < done) {
           const t = hi > lo ? (ev.fit[i] - lo) / (hi - lo) : 0.5;
           const bh = 8 + t * 44;
-          ctx.fillStyle = i === 0 ? "#ffd33d" : `hsl(${100 + t * 60},65%,${35 + t * 22}%)`;
+          ctx.fillStyle = i === 0 ? "#e0b04a" : `hsl(${100 + t * 60},65%,${35 + t * 22}%)`;
           ctx.fillRect(x, this.h - 4 - bh, cw - 2, bh);
         } else {
           ctx.fillStyle = "rgba(255,255,255,.12)";

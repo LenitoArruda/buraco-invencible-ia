@@ -4,7 +4,12 @@
   const E = BR.Engine;
 
   const W = 1000, H = 720;
-  const RED = "#c0392b", BLACK = "#16181d";
+  const RED = "#b3342b", BLACK = "#16211d", BRASS = "#e0b04a", HINT = "#ff8c1a";
+  const FONT = (BR.FONT = {
+    ui: '"Archivo", "Bahnschrift", "Segoe UI", system-ui, sans-serif',
+    display: '"Bevan", "Rockwell", Georgia, serif',
+    symbol: '"Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", "Segoe UI", sans-serif',
+  });
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -22,10 +27,33 @@
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
-      canvas.width = W;
-      canvas.height = H;
+      // buffer em resolução do dispositivo; as coordenadas lógicas continuam 1000×720 (cliques e desenho não mudam)
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this.hits = [];
       this.t = 0;
+      this.reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      this.backPattern = null;
+    }
+
+    /** Losangos do verso das cartas (padrão criado uma vez e reutilizado). */
+    backFill() {
+      if (!this.backPattern) {
+        const tile = document.createElement("canvas");
+        tile.width = tile.height = 12;
+        const c = tile.getContext("2d");
+        c.fillStyle = "#274b86";
+        c.fillRect(0, 0, 12, 12);
+        c.strokeStyle = "rgba(255,255,255,.16)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(0, 6); c.lineTo(6, 0); c.lineTo(12, 6); c.lineTo(6, 12); c.closePath();
+        c.stroke();
+        this.backPattern = this.ctx.createPattern(tile, "repeat");
+      }
+      return this.backPattern;
     }
 
     toCanvas(ev) {
@@ -51,11 +79,13 @@
         ctx.fillStyle = "#274b86";
         ctx.fill();
         ctx.shadowColor = "transparent";
+        ctx.fillStyle = this.backFill();
+        ctx.fill();
         ctx.strokeStyle = "#e8eefc";
         ctx.lineWidth = 1.5;
         ctx.stroke();
         rr(ctx, x + 3, y + 3, w - 6, h - 6, 3);
-        ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.strokeStyle = "rgba(255,255,255,.4)";
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
@@ -65,19 +95,19 @@
       ctx.fill();
       ctx.shadowColor = "transparent";
       ctx.lineWidth = o.selected ? 3 : o.glow ? 3 : 1;
-      ctx.strokeStyle = o.selected ? "#ffd33d" : o.glow ? "#ff8c1a" : "#555";
+      ctx.strokeStyle = o.selected ? BRASS : o.glow ? HINT : "rgba(22,33,29,.55)";
       ctx.stroke();
       const su = E.suitOf(id), r = E.rankOf(id);
       ctx.fillStyle = su === 1 || su === 2 ? RED : BLACK;
       const fs = Math.max(9, Math.round(w * 0.36));
-      ctx.font = `700 ${fs}px "Segoe UI", system-ui, sans-serif`;
+      ctx.font = `400 ${fs}px ${FONT.display}`;
       ctx.textBaseline = "top";
       ctx.textAlign = "left";
       ctx.fillText(E.RANKS[r], x + w * 0.09, y + h * 0.05);
-      ctx.font = `${Math.round(fs * 0.9)}px "Segoe UI Symbol","Segoe UI", sans-serif`;
+      ctx.font = `${Math.round(fs * 0.9)}px ${FONT.symbol}`;
       ctx.fillText(E.SUITS[su], x + w * 0.09, y + h * 0.05 + fs * 1.05);
       if (h >= 70) {
-        ctx.font = `${Math.round(w * 0.55)}px "Segoe UI Symbol","Segoe UI", sans-serif`;
+        ctx.font = `${Math.round(w * 0.55)}px ${FONT.symbol}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(E.SUITS[su], x + w * 0.6, y + h * 0.66);
@@ -85,21 +115,27 @@
       if (o.wild) {
         ctx.beginPath();
         ctx.arc(x + w - 6, y + 6, 4, 0, Math.PI * 2);
-        ctx.fillStyle = "#ff8c1a";
+        ctx.fillStyle = HINT;
         ctx.fill();
       }
       ctx.restore();
     }
 
+    /** Desenha texto; com `maxW` corta com reticências. Devolve a largura desenhada. */
     text(str, x, y, o = {}) {
       const ctx = this.ctx;
       ctx.save();
-      ctx.font = `${o.weight || 400} ${o.size || 13}px "Segoe UI", system-ui, sans-serif`;
+      ctx.font = `${o.weight || 400} ${o.size || 13}px ${o.display ? FONT.display : FONT.ui}`;
+      if (o.maxW) {
+        while (str.length > 1 && ctx.measureText(str).width > o.maxW) str = str.slice(0, -2).trimEnd() + "…";
+      }
       ctx.fillStyle = o.color || "#dfe8e2";
       ctx.textAlign = o.align || "left";
       ctx.textBaseline = o.base || "alphabetic";
       ctx.fillText(str, x, y);
+      const w = ctx.measureText(str).width;
       ctx.restore();
+      return w;
     }
 
     /** Distribui jogos em linhas; devolve retângulos. */
@@ -127,7 +163,7 @@
       const ctx = this.ctx;
       const melds = m.state.melds[team];
       if (!melds.length) {
-        this.text("nenhum jogo baixado", area.x + 4, area.y + 36, { color: "rgba(255,255,255,.35)", size: 13 });
+        this.text("Nenhum jogo baixado", area.x + 4, area.y + 36, { color: "rgba(255,255,255,.45)", size: 13 });
         return;
       }
       const rects = this.layoutMelds(melds, area.x, area.y, area.w, area.h);
@@ -139,11 +175,11 @@
           rr(ctx, r.x - 5, r.y - 5, r.w + 10, r.h + 10, 8);
           ctx.fillStyle = meld.wilds === 0 ? "rgba(255,211,61,.28)" : "rgba(200,205,215,.2)";
           ctx.fill();
-          ctx.strokeStyle = meld.wilds === 0 ? "#ffd33d" : "#aab0bd";
+          ctx.strokeStyle = meld.wilds === 0 ? BRASS : "#aab0bd";
           ctx.lineWidth = 2;
           ctx.stroke();
           this.text(meld.wilds === 0 ? "CANASTRA LIMPA" : "canastra suja", r.x - 2, r.y - 9, {
-            size: 10, weight: 700, color: meld.wilds === 0 ? "#ffd33d" : "#c4c9d4",
+            size: 10, weight: 700, color: meld.wilds === 0 ? BRASS : "#c4c9d4",
           });
         }
         if (interactive && sel.length === 1 && E.meldAccepts(meld, sel[0])) {
@@ -182,21 +218,45 @@
       }
     }
 
+    /** Mesa vazia: uma mão aberta em leque e o convite para começar. */
+    drawIntro() {
+      const ctx = this.ctx;
+      const hand = [{ id: 0 }, { id: 14, wild: true }, { id: 32 }, { id: 47 }, { id: 25 }]; // A♠ 2♥ 7♦ 9♣ K♥
+      const cw = 118, ch = 168;
+      hand.forEach((c, i) => {
+        const a = ((i - 2) * 7 * Math.PI) / 180;
+        ctx.save();
+        ctx.translate(W / 2 + (i - 2) * 62, 440 - Math.abs(i - 2) * 6);
+        ctx.rotate(a);
+        this.card(-cw / 2, -ch - 18, cw, ch, c.id, { wild: c.wild });
+        ctx.restore();
+      });
+      this.text("Buraco", W / 2, 520, { size: 46, align: "center", color: "#f4f6f1", display: true });
+      this.text("Invencible AI", W / 2, 552, { size: 17, weight: 600, align: "center", color: BRASS });
+      this.text("Treine a rede neural, jogue contra ela ou veja o melhor modelo em ação.", W / 2, 598, { size: 16, align: "center", color: "rgba(255,255,255,.82)" });
+      this.text("Comece pelo painel de treinamento.", W / 2, 624, { size: 14, align: "center", color: "rgba(255,255,255,.58)" });
+    }
+
+    handLabel(name, n, x, y, active) {
+      const w = this.text(name, x, y, { size: 14, weight: 700, color: active ? BRASS : "#e8f3ec", maxW: 360 });
+      this.text(`${n} carta${n === 1 ? "" : "s"}${active ? ", jogando" : ""}`, x + w + 10, y, { size: 12, color: active ? BRASS : "rgba(255,255,255,.6)" });
+    }
+
     draw(m) {
       const ctx = this.ctx;
       this.hits = [];
       this.t = performance.now();
       // feltro
       const grd = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 640);
-      grd.addColorStop(0, "#1f7a4d");
-      grd.addColorStop(1, "#0e4029");
+      grd.addColorStop(0, "#17604a");
+      grd.addColorStop(1, "#0a2d24");
       ctx.fillStyle = grd;
       ctx.fillRect(0, 0, W, H);
-      if (!m || !m.state) {
-        this.text("Buraco · Invencible AI", W / 2, H / 2 - 10, { size: 34, weight: 700, align: "center", color: "#fff" });
-        this.text("Clique em “Iniciar treino”, “Jogar manual” ou “Melhor IA joga”.", W / 2, H / 2 + 28, { size: 16, align: "center", color: "rgba(255,255,255,.75)" });
-        return;
-      }
+      rr(ctx, 7, 7, W - 14, H - 14, 14);
+      ctx.strokeStyle = "rgba(224,176,74,.16)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      if (!m || !m.state) { this.drawIntro(); return; }
       const s = m.state;
       const human = m.humanSeat;
       const myTurn = human >= 0 && s.turn === human && !s.over;
@@ -214,23 +274,19 @@
 
       // mãos
       const revealTop = !!m.reveal;
-      this.text(`${m.names[topSeat]} · ${s.hands[topSeat].length} carta${s.hands[topSeat].length === 1 ? "" : "s"}`, 250, 18, {
-        size: 13, weight: 700, color: s.turn === topSeat && !s.over ? "#ffd33d" : "#e8f3ec",
-      });
+      this.handLabel(m.names[topSeat], s.hands[topSeat].length, 250, 18, s.turn === topSeat && !s.over);
       this.drawHand(topSeat, 26, m, revealTop ? "small" : false, false);
-      this.text(`${m.names[bottomSeat]} · ${s.hands[bottomSeat].length} carta${s.hands[bottomSeat].length === 1 ? "" : "s"}`, 250, 538, {
-        size: 13, weight: 700, color: s.turn === bottomSeat && !s.over ? "#ffd33d" : "#e8f3ec",
-      });
+      this.handLabel(m.names[bottomSeat], s.hands[bottomSeat].length, 250, 538, s.turn === bottomSeat && !s.over);
       this.drawHand(bottomSeat, 576, m, human >= 0 ? "big" : "small", myTurn || human >= 0);
 
       // jogos
-      this.text(`Jogos de ${m.names[topSeat]}`, 250, 98, { size: 12, color: "rgba(255,255,255,.55)" });
+      this.text(`Jogos de ${m.names[topSeat]}`, 250, 98, { size: 12, color: "rgba(255,255,255,.62)", maxW: 360 });
       this.drawMelds(E.teamOf(topSeat), { x: 250, y: 100, w: W - 270, h: 200 }, m, false);
-      this.text(`Jogos de ${m.names[bottomSeat]}`, 250, 322, { size: 12, color: "rgba(255,255,255,.55)" });
+      this.text(`Jogos de ${m.names[bottomSeat]}`, 250, 322, { size: 12, color: "rgba(255,255,255,.62)", maxW: 360 });
       this.drawMelds(E.teamOf(bottomSeat), { x: 250, y: 326, w: W - 270, h: 188 }, m, human >= 0);
 
       // coluna esquerda: monte, lixo, mortos
-      this.text("Monte", 18, 24, { size: 12, color: "rgba(255,255,255,.6)" });
+      this.text("Monte", 18, 24, { size: 12, color: "rgba(255,255,255,.66)" });
       if (s.stock.length) {
         this.card(18, 30, 70, 100, 0, { back: true });
         this.card(21, 27, 70, 100, 0, { back: true });
@@ -241,7 +297,7 @@
       this.text(String(s.stock.length), 55, 148, { size: 13, align: "center", weight: 700 });
       if (myTurn && s.phase === "draw") this.hits.push({ type: "stock", x: 18, y: 27, w: 73, h: 103 });
 
-      this.text("Lixo", 110, 24, { size: 12, color: "rgba(255,255,255,.6)" });
+      this.text("Lixo", 110, 24, { size: 12, color: "rgba(255,255,255,.66)" });
       if (s.discard.length) {
         const n = s.discard.length;
         for (let i = Math.max(0, n - 4); i < n; i++) {
@@ -257,14 +313,14 @@
       if (myTurn && s.phase === "draw" && s.discard.length) this.hits.push({ type: "pile", x: 110, y: 20, w: 82, h: 110 });
       if (m.hint && (m.hint.type === "draw" || m.hint.type === "pile")) {
         const hx = m.hint.type === "draw" ? 18 : 110;
-        const pulse = 0.5 + 0.5 * Math.sin(this.t / 160);
+        const pulse = this.reduceMotion ? 1 : 0.5 + 0.5 * Math.sin(this.t / 160);
         rr(ctx, hx - 4, 22, 82, 112, 8);
         ctx.strokeStyle = `rgba(255,140,26,${0.4 + 0.6 * pulse})`;
         ctx.lineWidth = 3;
         ctx.stroke();
       }
 
-      this.text("Mortos", 18, 186, { size: 12, color: "rgba(255,255,255,.6)" });
+      this.text("Mortos", 18, 186, { size: 12, color: "rgba(255,255,255,.66)" });
       for (let i = 0; i < 2; i++) {
         const x = 18 + i * 78, taken = i >= s.mortos.length;
         if (!taken) {
@@ -277,42 +333,47 @@
         }
       }
       const tk = (t) => (s.mortoTaken[t] ? "pegou o morto" : "sem morto");
-      this.text(`${m.names[bottomSeat]}: ${tk(E.teamOf(bottomSeat))}`, 18, 292, { size: 11, color: "rgba(255,255,255,.65)" });
-      this.text(`${m.names[topSeat]}: ${tk(E.teamOf(topSeat))}`, 18, 306, { size: 11, color: "rgba(255,255,255,.65)" });
+      this.text(`${m.names[bottomSeat]}: ${tk(E.teamOf(bottomSeat))}`, 18, 292, { size: 11, color: "rgba(255,255,255,.7)", maxW: 214 });
+      this.text(`${m.names[topSeat]}: ${tk(E.teamOf(topSeat))}`, 18, 306, { size: 11, color: "rgba(255,255,255,.7)", maxW: 214 });
 
       // placar
       const live = E.liveScores(s);
       const total = m.total || [0, 0];
-      rr(ctx, 14, 322, 216, 112, 8);
-      ctx.fillStyle = "rgba(0,0,0,.28)";
+      rr(ctx, 14, 322, 216, 118, 8);
+      ctx.fillStyle = "rgba(0,0,0,.3)";
       ctx.fill();
-      this.text("Placar", 24, 342, { size: 13, weight: 700, color: "#fff" });
-      this.text(`Rodada: ${live[E.teamOf(bottomSeat)]} × ${live[E.teamOf(topSeat)]}`, 24, 362, { size: 12 });
+      ctx.strokeStyle = "rgba(224,176,74,.28)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      this.text("Placar", 24, 344, { size: 14, weight: 700, color: "#fff" });
+      this.text(`Rodada: ${live[E.teamOf(bottomSeat)]} × ${live[E.teamOf(topSeat)]}`, 24, 363, { size: 12 });
       this.text(`Total: ${total[bottomSeat]} × ${total[topSeat]}`, 24, 380, { size: 12 });
-      this.text(`Meta: ${m.target} pts · rodada ${m.round}`, 24, 398, { size: 12, color: "rgba(255,255,255,.7)" });
-      const phaseTxt = s.over ? "Rodada encerrada" : s.phase === "draw" ? "comprar" : "baixar / descartar";
-      this.text(`Vez: ${m.names[s.turn]} (${phaseTxt})`, 24, 420, { size: 12, weight: 700, color: "#ffd33d" });
+      this.text(`Meta: ${m.target} pts, rodada ${m.round}`, 24, 397, { size: 12, color: "rgba(255,255,255,.72)" });
+      const phaseTxt = s.over ? "Rodada encerrada" : s.phase === "draw" ? "Comprar" : "Baixar ou descartar";
+      this.text(`Vez: ${m.names[s.turn]}`, 24, 417, { size: 12, weight: 700, color: BRASS, maxW: 196 });
+      this.text(phaseTxt, 24, 432, { size: 11, color: "rgba(255,255,255,.72)" });
 
       // últimos lances
-      this.text("Últimos lances", 18, 456, { size: 12, color: "rgba(255,255,255,.6)" });
+      this.text("Últimos lances", 18, 464, { size: 12, color: "rgba(255,255,255,.66)" });
       const lines = (m.log || []).slice(-8);
-      lines.forEach((l, i) => this.text(l, 18, 474 + i * 15, { size: 11, color: i === lines.length - 1 ? "#fff" : "rgba(255,255,255,.62)" }));
+      lines.forEach((l, i) => this.text(l, 18, 481 + i * 15, { size: 11, color: i === lines.length - 1 ? "#fff" : "rgba(255,255,255,.66)", maxW: 216 }));
 
       // fim de rodada
       if (s.over) {
         rr(ctx, 300, 250, 560, 200, 14);
-        ctx.fillStyle = "rgba(8,20,14,.9)";
+        ctx.fillStyle = "rgba(6,22,17,.93)";
         ctx.fill();
-        ctx.strokeStyle = "#ffd33d";
+        ctx.strokeStyle = BRASS;
         ctx.lineWidth = 2;
         ctx.stroke();
         const sc = s.scores;
-        this.text(`Rodada encerrada — ${s.endReason}`, 580, 290, { size: 22, weight: 700, align: "center", color: "#fff" });
+        this.text("Rodada encerrada", 580, 292, { size: 26, align: "center", color: "#fff", display: true });
+        this.text(s.endReason || "", 580, 314, { size: 13, align: "center", color: "rgba(255,255,255,.7)", maxW: 500 });
         const bt = E.teamOf(bottomSeat), tt = E.teamOf(topSeat);
-        this.text(`${m.names[bottomSeat]}: ${sc[bt]} pts`, 580, 330, { size: 18, align: "center", color: sc[bt] >= sc[tt] ? "#5dff8f" : "#ff9c8a" });
-        this.text(`${m.names[topSeat]}: ${sc[tt]} pts`, 580, 360, { size: 18, align: "center", color: sc[tt] >= sc[bt] ? "#5dff8f" : "#ff9c8a" });
-        if (m.matchOver) this.text(m.matchMsg || "Fim da partida", 580, 400, { size: 18, weight: 700, align: "center", color: "#ffd33d" });
-        else this.text(human >= 0 ? "Clique em “Próxima rodada”" : "Próxima rodada em instantes…", 580, 400, { size: 14, align: "center", color: "rgba(255,255,255,.75)" });
+        this.text(`${m.names[bottomSeat]}: ${sc[bt]} pts`, 580, 348, { size: 18, weight: 600, align: "center", color: sc[bt] >= sc[tt] ? "#7ff0ae" : "#ffab9c", maxW: 520 });
+        this.text(`${m.names[topSeat]}: ${sc[tt]} pts`, 580, 376, { size: 18, weight: 600, align: "center", color: sc[tt] >= sc[bt] ? "#7ff0ae" : "#ffab9c", maxW: 520 });
+        if (m.matchOver) this.text(m.matchMsg || "Fim da partida", 580, 420, { size: 18, weight: 700, align: "center", color: BRASS, maxW: 520 });
+        else this.text(human >= 0 ? "Use o botão “Próxima rodada”." : "A próxima rodada começa em instantes.", 580, 420, { size: 14, align: "center", color: "rgba(255,255,255,.75)" });
       }
     }
   }

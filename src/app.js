@@ -97,10 +97,12 @@
     match = createMatch(mode);
     $("manualBar").classList.toggle("hidden", mode !== "manual");
     $("btnNext").classList.add("hidden");
+    $("btnManual").setAttribute("aria-pressed", String(mode === "manual"));
+    $("btnAi").setAttribute("aria-pressed", String(mode === "ai"));
     const badge = $("modeBadge");
     badge.className = "badge live";
     badge.textContent = { spectate: "Assistindo o treino ao vivo", ai: "Melhor IA jogando", manual: "Jogo manual" }[mode];
-    if (mode === "spectate") setMsg("Você está assistindo o modelo atual (à esquerda embaixo) jogar contra a heurística enquanto ele treina.");
+    if (mode === "spectate") setMsg("Você está assistindo o modelo atual (a mão de baixo) jogar contra a heurística enquanto ele treina.");
     if (mode === "ai") setMsg(`${match.names[0]} × ${match.names[1]}. Ajuste a velocidade no painel.`);
     if (mode === "manual") setMsg("Sua vez: compre do monte ou pegue o lixo. A IA joga contra você na meta escolhida.", "ok");
     $("netWho").textContent = mode === "manual" ? "da IA adversária" : mode === "ai" ? "da melhor IA" : "do modelo em treino";
@@ -208,6 +210,14 @@
     const p = table.toCanvas(ev2);
     $("table").style.cursor = table.hitTest(p.x, p.y) ? "pointer" : "default";
   });
+  $("btnDraw").onclick = () => {
+    if (!isHumanTurn()) return setMsg("Não é a sua vez.", "warn");
+    humanAct({ type: "draw" });
+  };
+  $("btnPile").onclick = () => {
+    if (!isHumanTurn()) return setMsg("Não é a sua vez.", "warn");
+    humanAct({ type: "pile" });
+  };
   $("btnMeld").onclick = () => {
     if (!isHumanTurn()) return setMsg("Não é a sua vez.", "warn");
     const cards = [...match.selection];
@@ -247,7 +257,7 @@
     const finished = ev.step(budget);
     if (finished) {
       const h = ev.history[ev.history.length - 1];
-      ev.log(`G${h.gen}: fitness ${h.best.toFixed(2)} (média ${h.avg.toFixed(2)}) · vs heurística ${pct(h.wrH)} · vs aleatório ${pct(h.wrR)} · σ ${h.sigma.toFixed(3)}`);
+      ev.log(`G${h.gen}: fitness ${h.best.toFixed(2)} (média ${h.avg.toFixed(2)}), vs heurística ${pct(h.wrH)}, vs aleatório ${pct(h.wrR)}, σ ${h.sigma.toFixed(3)}`);
       if (performance.now() - lastSave > 3000) { save(); lastSave = performance.now(); }
     }
     trainTimer = setTimeout(trainTick, Math.max(3, 110 - sp * 1.05));
@@ -283,13 +293,15 @@
     $("manualBar").classList.add("hidden");
     $("modeBadge").className = "badge";
     $("modeBadge").textContent = "ocioso";
+    $("btnManual").setAttribute("aria-pressed", "false");
+    $("btnAi").setAttribute("aria-pressed", "false");
     ev.log("Treinamento zerado.");
     lastHist = -1;
   };
   $("speed").oninput = updateSpeedLabel;
   function updateSpeedLabel() {
     const sp = speed();
-    $("speedLabel").textContent = sp < 15 ? `${sp} · lento (assistir)` : sp < 60 ? `${sp} · normal` : sp < 90 ? `${sp} · rápido` : `${sp} · turbo`;
+    $("speedLabel").textContent = sp < 15 ? `${sp}, lento (assistir)` : sp < 60 ? `${sp}, normal` : sp < 90 ? `${sp}, rápido` : `${sp}, turbo`;
   }
   function updateButtons() {
     $("btnStart").disabled = training;
@@ -308,7 +320,7 @@
     lastPanel = t;
     const h = ev.history[ev.history.length - 1];
     $("sGen").textContent = ev.gen;
-    $("sPop").textContent = `${ev.popSize} jogadores · ${ev.games} partidas cada`;
+    $("sPop").textContent = `${ev.popSize} jogadores, ${ev.games} partidas cada`;
     $("sGenes").textContent = AI.NGENES;
     $("sGames").textContent = ev.totalGames.toLocaleString("pt-BR");
     $("sTime").textContent = fmtTime(ev.trainMs);
@@ -323,15 +335,15 @@
     if (ev.phase === "eval") {
       cur = `${Math.min(ev.evalIdx + 1, ev.popSize)}/${ev.popSize}`;
       prog = ev.evalIdx / (ev.popSize + 4);
-      $("phaseTxt").textContent = `Geração ${ev.gen} — avaliando jogadores (${ev.evalIdx}/${ev.popSize})`;
+      $("phaseTxt").textContent = `Geração ${ev.gen}: avaliando jogadores (${ev.evalIdx}/${ev.popSize})`;
     } else {
       cur = "campeão";
       prog = (ev.popSize + 4 * (ev.benchIdx / 56)) / (ev.popSize + 4);
-      $("phaseTxt").textContent = `Geração ${ev.gen} — medindo o campeão contra adversários fixos (${ev.benchIdx}/56)`;
+      $("phaseTxt").textContent = `Geração ${ev.gen}: medindo o campeão contra adversários fixos (${ev.benchIdx}/56)`;
     }
     $("sCur").textContent = cur;
     $("genBar").style.width = (clamp01(prog) * 100).toFixed(0) + "%";
-    if (!training && ev.evalIdx === 0 && ev.gen === 0) $("phaseTxt").textContent = "Geração 0 — aguardando início";
+    if (!training && ev.evalIdx === 0 && ev.gen === 0) $("phaseTxt").textContent = "Geração 0, aguardando início.";
     const partial = ev.evalIdx > 0 && ev.phase === "eval";
     $("sBest").textContent = partial ? ev.genBest.toFixed(2) : h ? h.best.toFixed(2) : "–";
     if (partial) {
@@ -340,9 +352,11 @@
     } else $("sAvg").textContent = h ? h.avg.toFixed(2) : "–";
     $("sWrH").textContent = h ? pct(h.wrH) : "–";
     $("sWrR").textContent = h ? pct(h.wrR) : "–";
+    $("barH").style.width = h ? (clamp01(h.wrH) * 100).toFixed(0) + "%" : "0";
+    $("barR").style.width = h ? (clamp01(h.wrR) * 100).toFixed(0) + "%" : "0";
     const be = ev.bestEver;
     $("sBestEver").textContent = be
-      ? `Melhor modelo: geração ${be.gen} — vence a heurística ${pct(be.wrH)} das partidas (saldo ${be.dH.toFixed(0)} pts) e o aleatório ${pct(be.wrR)}. É este que joga nos botões “Melhor IA” e “Jogar manual”.`
+      ? `Melhor modelo: geração ${be.gen}. Vence a heurística em ${pct(be.wrH)} das partidas (saldo de ${be.dH.toFixed(0)} pts) e o aleatório em ${pct(be.wrR)}. É ele quem joga em “Ver a melhor IA jogar” e “Jogar contra a IA”.`
       : "Melhor modelo: ainda não há treino (usando a heurística inicial).";
     if (ev.history.length !== lastHist) { lastHist = ev.history.length; charts.draw(ev.history); }
     strip.draw(ev);
@@ -350,7 +364,7 @@
     if (last !== lastLog) {
       lastLog = last;
       const el = $("log");
-      el.innerHTML = ev.events.slice(-30).map((e) => `<div>${new Date(e.t).toLocaleTimeString("pt-BR")} ${e.msg}</div>`).join("");
+      el.innerHTML = ev.events.slice(-30).map((e) => `<div><time>${new Date(e.t).toLocaleTimeString("pt-BR")}</time>${e.msg}</div>`).join("");
       el.scrollTop = el.scrollHeight;
     }
   }
@@ -367,7 +381,7 @@
       const a = trace.action;
       const n = E.cardName;
       const txt = a.type === "draw" ? "comprar do monte" : a.type === "pile" ? "pegar o lixo" : a.type === "discard" ? `descartar ${n(a.card)}` : a.type === "add" ? `completar jogo com ${n(a.card)}` : `baixar ${a.cards.map(n).join(" ")}`;
-      $("netCaption").textContent = `Última decisão: ${txt} · nota ${trace.out.toFixed(2)} (entre ${trace.count} jogadas legais).`;
+      $("netCaption").textContent = `Última decisão: ${txt}, nota ${trace.out.toFixed(2)} (entre ${trace.count} jogadas legais).`;
     }
   }
 
@@ -378,6 +392,10 @@
     updatePanel(t);
     updateNet(t);
     requestAnimationFrame(frame);
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { lastHist = -1; lastNet = 0; });
   }
 
   updateSpeedLabel();
