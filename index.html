@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buraco · Invencible AI</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <main class="left">
+      <header class="topbar">
+        <div class="brand">♠ Buraco <span>· Invencible AI</span></div>
+        <div id="modeBadge" class="badge">ocioso</div>
+      </header>
+      <div id="msg" class="msg">Treine uma rede neural por neuroevolução, jogue contra ela ou assista ao melhor modelo jogar.</div>
+      <div class="canvas-wrap"><canvas id="table"></canvas></div>
+      <div id="manualBar" class="manual-bar hidden">
+        <button id="btnMeld" class="btn small">Baixar jogo</button>
+        <button id="btnDiscard" class="btn small">Descartar</button>
+        <button id="btnClear" class="btn small ghost">Limpar seleção</button>
+        <button id="btnHint" class="btn small ghost" title="Pede ao melhor modelo uma sugestão de jogada">💡 Dica da IA</button>
+        <button id="btnNext" class="btn small primary hidden">Próxima rodada</button>
+        <label class="inline">Meta
+          <select id="target"><option>1500</option><option>3000</option><option>5000</option></select>
+        </label>
+        <span class="tip">Clique nas cartas para selecionar · clique no monte/lixo para comprar · clique num jogo seu para completar · duplo clique descarta</span>
+      </div>
+    </main>
+
+    <aside class="right">
+      <section class="card">
+        <h2>Treinamento <span id="status" class="chip off">parado</span></h2>
+        <div class="btnrow">
+          <button id="btnStart" class="btn primary">▶ Iniciar treinamento</button>
+          <button id="btnStop" class="btn danger" disabled>■ Parar</button>
+        </div>
+        <div class="btnrow">
+          <button id="btnManual" class="btn">🎮 Jogar manual</button>
+          <button id="btnAi" class="btn">🤖 Melhor IA joga</button>
+        </div>
+        <div class="speed">
+          <label for="speed">Velocidade <b id="speedLabel"></b></label>
+          <div class="speedrow"><span>🐢</span><input id="speed" type="range" min="1" max="100" value="60"><span>🐇</span></div>
+          <div class="hint">Acelera o treino e o ritmo do jogo no canvas.</div>
+        </div>
+        <label class="inline opp">Adversário do modo “Melhor IA joga”
+          <select id="oppSel">
+            <option value="heur">Heurística (fixa)</option>
+            <option value="random">Aleatório</option>
+            <option value="self">Ela mesma</option>
+          </select>
+        </label>
+        <div class="progress"><div id="genBar"></div></div>
+        <div id="phaseTxt" class="hint">Geração 0 — aguardando início</div>
+      </section>
+
+      <section class="card">
+        <h2>Informações do treino</h2>
+        <div class="stats">
+          <div><span>Geração</span><b id="sGen">0</b></div>
+          <div><span>Jogador atual</span><b id="sCur">–</b></div>
+          <div><span>População</span><b id="sPop">–</b></div>
+          <div><span>Partidas jogadas</span><b id="sGames">0</b></div>
+          <div><span>Partidas/seg</span><b id="sRate">–</b></div>
+          <div><span>Tempo de treino</span><b id="sTime">0:00</b></div>
+          <div><span>Mutação σ</span><b id="sSigma">–</b></div>
+          <div><span>Genes (pesos)</span><b id="sGenes">–</b></div>
+          <div><span>Fitness (melhor)</span><b id="sBest">–</b></div>
+          <div><span>Fitness (média)</span><b id="sAvg">–</b></div>
+          <div><span>Campeão vs heurística</span><b id="sWrH">–</b></div>
+          <div><span>Campeão vs aleatório</span><b id="sWrR">–</b></div>
+        </div>
+        <div class="best" id="sBestEver">Melhor modelo: ainda não há treino (usando a heurística inicial).</div>
+        <div class="hint">Cada quadrado é um jogador da geração; a altura é o fitness. O amarelo é o centro (média dos melhores).</div>
+        <canvas id="pop" class="full"></canvas>
+      </section>
+
+      <section class="card">
+        <h2>Rede neural <small id="netWho">em tempo real</small></h2>
+        <canvas id="net" class="full"></canvas>
+        <div id="netCaption" class="hint">As cores dos nós mostram as ativações da última decisão.</div>
+      </section>
+
+      <section class="card">
+        <h2>Evolução</h2>
+        <canvas id="charts" class="full"></canvas>
+      </section>
+
+      <section class="card">
+        <h2>Registro</h2>
+        <div id="log" class="log"></div>
+        <div class="btnrow"><button id="btnReset" class="btn ghost small">Zerar treinamento</button></div>
+        <div class="hint">O modelo é uma rede neural evoluída (não um modelo de linguagem). Os resultados mostrados são medidos, não garantidos.</div>
+      </section>
+    </aside>
+  </div>
+
+  <script src="src/rng.js"></script>
+  <script src="src/engine.js"></script>
+  <script src="src/ai.js"></script>
+  <script src="src/evolution.js"></script>
+  <script src="src/table.js"></script>
+  <script src="src/netviz.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "invencible-ai-buraco",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Buraco com IA treinada por neuroevolução, direto no navegador",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node test/engine.test.js",
+    "train:headless": "node test/train.bench.js 60"
+  }
+}
